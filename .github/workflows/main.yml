@@ -1,0 +1,41 @@
+name: Build and Push Tekhen Image
+
+on:
+  push:
+    branches: staging
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GHCR_PAT }}
+
+      - name: Build and push Tekhen image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/gphi-dev/tekhen:latest
+
+      - name: Trigger Game-Library to deploy Tekhen on EC2
+        env:
+          GL_DISPATCH_TOKEN: ${{ secrets.GL_DISPATCH_TOKEN }}
+        run: |
+          curl -v -X POST \
+            -H "Authorization: token $GL_DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github.v3+json" \
+            https://api.github.com/repos/gphi-dev/game-library-frontend/dispatches \
+            -d '{"event_type":"tekhen-updated"}'
